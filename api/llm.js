@@ -124,7 +124,9 @@ async function tryOnce(url, key, model, prompt, headers) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const origin = req.headers.origin || "";
+  const allowed = ["https://notewiseapp.vercel.app"];
+  if (allowed.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   if (req.method === "OPTIONS") return res.status(200).end();
@@ -133,6 +135,11 @@ export default async function handler(req, res) {
   }
 
   const started = Date.now();
+  const ip = (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  globalThis.__llmHits = globalThis.__llmHits || new Map();
+  const recent = (globalThis.__llmHits.get(ip) || []).filter((t) => started - t < 60000);
+  if (recent.length >= 20) return res.status(429).json({ error: "rate_limited" });
+  recent.push(started); globalThis.__llmHits.set(ip, recent);
   const prompt = typeof req.body?.prompt === "string" ? req.body.prompt : "";
   if (!prompt.trim() || prompt.length > MAX_PROMPT_CHARS) {
     return res.status(400).json({ error: "bad_prompt" });
